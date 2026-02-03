@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive 3D Globe</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: #000;
+            color: #fff;
+        }
+
+        #globeViz {
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+        }
+
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            max-width: 300px;
+        }
+
+        .controls h1 {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            color: #4fc3f7;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+            color: #aaa;
+        }
+
+        .control-group input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+
+        .control-group button {
+            width: 100%;
+            padding: 8px 16px;
+            background: #4fc3f7;
+            color: #000;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+
+        .control-group button:hover {
+            background: #81d4fa;
+        }
+
+        .control-group button:active {
+            transform: scale(0.98);
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .checkbox-group input {
+            margin-right: 8px;
+            width: 18px;
+            height: 18px;
+        }
+
+        .checkbox-group label {
+            margin: 0;
+            cursor: pointer;
+        }
+
+        .value-display {
+            text-align: right;
+            font-size: 0.85rem;
+            color: #4fc3f7;
+        }
+
+        .info {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 0.85rem;
+            color: #aaa;
+            max-width: 350px;
+        }
+
+        .info p {
+            margin-bottom: 8px;
+        }
+
+        .info strong {
+            color: #4fc3f7;
+        }
+
+        .marker-info {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            font-size: 0.9rem;
+            max-width: 300px;
+            display: none;
+        }
+
+        .marker-info h3 {
+            color: #ffeb3b;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+
+        @media (max-width: 768px) {
+            .controls {
+                top: 10px;
+                left: 10px;
+                padding: 15px;
+                max-width: 260px;
+            }
+
+            .controls h1 {
+                font-size: 1.2rem;
+            }
+
+            .info {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="globeViz"></div>
+
+    <div class="controls">
+        <h1>🌍 3D Globe Controls</h1>
+
+        <div class="control-group">
+            <button id="toggleRotation">⏸️ Pause Rotation</button>
+        </div>
+
+        <div class="control-group">
+            <button id="resetView">🔄 Reset View</button>
+        </div>
+
+        <div class="control-group">
+            <label for="rotationSpeed">Rotation Speed</label>
+            <input type="range" id="rotationSpeed" min="0" max="100" value="40">
+            <div class="value-display" id="speedValue">40%</div>
+        </div>
+
+        <div class="control-group">
+            <label for="globeSize">Globe Size</label>
+            <input type="range" id="globeSize" min="50" max="150" value="100">
+            <div class="value-display" id="sizeValue">100%</div>
+        </div>
+
+        <div class="checkbox-group">
+            <input type="checkbox" id="showAtmosphere" checked>
+            <label for="showAtmosphere">Atmosphere Glow</label>
+        </div>
+
+        <div class="checkbox-group">
+            <input type="checkbox" id="showClouds" checked>
+            <label for="showClouds">Cloud Layer</label>
+        </div>
+
+        <div class="checkbox-group">
+            <input type="checkbox" id="showMarkers" checked>
+            <label for="showMarkers">City Markers</label>
+        </div>
+    </div>
+
+    <div class="info">
+        <p><strong>🖱️ Drag</strong> to rotate the globe</p>
+        <p><strong>🔍 Scroll</strong> to zoom in/out</p>
+        <p><strong>🖱️ Hover</strong> over markers for city names</p>
+        <p><strong>🌐</strong> Auto-rotating slowly</p>
+    </div>
+
+    <div class="marker-info" id="markerInfo">
+        <h3 id="markerName"></h3>
+        <p id="markerDetails"></p>
+    </div>
+
+    <!-- Globe.gl library -->
+    <script src="https://unpkg.com/globe.gl@2.28.0/dist/globe.gl.min.js"></script>
+
+    <script>
+        // Initialize the globe
+        const globe = Globe()
+            .documentElement(document.getElementById('globeViz'))
+            .globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+            .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+            .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
+            .showAtmosphere(true)
+            .atmOpacity(0.9)
+            .atmAngle(0.5)
+            .atmTurbulence(0.3)
+            .cloudsImageUrl('//unpkg.com/three-globe/example/img/earth-clouds.png')
+            .showClouds(true)
+            .cloudsOpacity(0.8)
+            .cloudsAltitude(0.002)
+            .autoRotate(true)
+            .autoRotateSpeed(0.4)
+            .pointAltitude(0.01)
+            .pointRadius(0.8)
+            .pointColor('color')
+            .pointLabel('name')
+            .width(window.innerWidth)
+            .height(window.innerHeight);
+
+        // Add city markers with impressive data
+        const markers = [
+            { name: 'Tokyo', lat: 35.6762, lon: 139.6503, country: 'Japan', population: '37.4M', color: '#ff6b6b' },
+            { name: 'New York', lat: 40.7128, lon: -74.0060, country: 'USA', population: '8.3M', color: '#4ecdc4' },
+            { name: 'London', lat: 51.5074, lon: -0.1278, country: 'UK', population: '8.9M', color: '#45b7d1' },
+            { name: 'Paris', lat: 48.8566, lon: 2.3522, country: 'France', population: '2.1M', color: '#96ceb4' },
+            { name: 'Sydney', lat: -33.8688, lon: 151.2093, country: 'Australia', population: '5.3M', color: '#ff9f43' },
+            { name: 'Dubai', lat: 25.2048, lon: 55.2708, country: 'UAE', population: '3.3M', color: '#f368e0' },
+            { name: 'Singapore', lat: 1.3521, lon: 103.8198, country: 'Singapore', population: '5.6M', color: '#2e86de' },
+            { name: 'Mumbai', lat: 19.0760, lon: 72.8777, country: 'India', population: '20.4M', color: '#ff9f43' },
+            { name: 'São Paulo', lat: -23.5505, lon: -46.6333, country: 'Brazil', population: '12.2M', color: '#10ac84' },
+            { name: 'Cairo', lat: 30.0444, lon: 31.2357, country: 'Egypt', population: '9.5M', color: '#ee5a24' },
+            { name: 'Moscow', lat: 55.7558, lon: 37.6173, country: 'Russia', population: '12.5M', color: '#5f27cd' },
+            { name: 'Beijing', lat: 39.9042, lon: 116.4074, country: 'China', population: '21.5M', color: '#ff6b6b' },
+            { name: 'Los Angeles', lat: 34.0522, lon: -118.2437, country: 'USA', population: '4.0M', color: '#4ecdc4' },
+            { name: 'Berlin', lat: 52.5200, lon: 13.4050, country: 'Germany', population: '3.6M', color: '#00d2d3' },
+            { name: 'Toronto', lat: 43.6510, lon: -79.3470, country: 'Canada', population: '2.9M', color: '#5f27cd' },
+            { name: 'Cape Town', lat: -33.9249, lon: 18.4241, country: 'South Africa', population: '4.6M', color: '#ff9f43' },
+            { name: 'Buenos Aires', lat: -34.6037, lon: -58.3816, country: 'Argentina', population: '3.0M', color: '#10ac84' },
+            { name: 'Bangkok', lat: 13.7563, lon: 100.5018, country: 'Thailand', population: '10.5M', color: '#ff6b6b' },
+            { name: 'Istanbul', lat: 41.0082, lon: 28.9784, country: 'Turkey', population: '15.5M', color: '#f368e0' },
+            { name: 'Jakarta', lat: -6.2088, lon: 106.8456, country: 'Indonesia', population: '10.7M', color: '#00d2d3' }
+        ];
+
+        globe.pointsData(markers.map(m => ({
+            ...m,
+            color: m.color,
+            size: 1.5
+        })));
+
+        // Add arcs between major cities for visual effect
+        const arcs = [];
+        const connections = [
+            ['Tokyo', 'New York'],
+            ['London', 'Sydney'],
+            ['Dubai', 'London'],
+            ['Singapore', 'Tokyo'],
+            ['Mumbai', 'Dubai'],
+            ['Los Angeles', 'Tokyo'],
+            ['New York', 'London'],
+            ['Paris', 'Tokyo']
+        ];
+
+        connections.forEach(([from, to]) => {
+            const fromCity = markers.find(m => m.name === from);
+            const toCity = markers.find(m => m.name === to);
+            if (fromCity && toCity) {
+                arcs.push({
+                    startLat: fromCity.lat,
+                    startLon: fromCity.lon,
+                    endLat: toCity.lat,
+                    endLon: toCity.lon,
+                    color: fromCity.color,
+                    stroke: 1.5
+                });
+            }
+        });
+
+        globe.arcsData(arcs);
+
+        // Tooltip/hover functionality for markers
+        let markerInfo = document.getElementById('markerInfo');
+        let markerName = document.getElementById('markerName');
+        let markerDetails = document.getElementById('markerDetails');
+
+        globe.onPointHover(point => {
+            if (point) {
+                markerName.textContent = point.name;
+                markerDetails.textContent = `${point.country} • Population: ${point.population}`;
+                markerInfo.style.display = 'block';
+            } else {
+                markerInfo.style.display = 'none';
+            }
+        });
+
+        // Control handlers
+        const toggleRotationBtn = document.getElementById('toggleRotation');
+        let isRotating = true;
+
+        toggleRotationBtn.addEventListener('click', () => {
+            isRotating = !isRotating;
+            globe.autoRotate(isRotating);
+            toggleRotationBtn.textContent = isRotating ? '⏸️ Pause Rotation' : '▶️ Start Rotation';
+        });
+
+        document.getElementById('resetView').addEventListener('click', () => {
+            globe.pointOfView({ lat: 20, lng: 0, altitude: 2.5 });
+        });
+
+        const speedSlider = document.getElementById('rotationSpeed');
+        const speedValue = document.getElementById('speedValue');
+
+        speedSlider.addEventListener('input', (e) => {
+            const speed = e.target.value / 100;
+            globe.autoRotateSpeed(speed);
+            speedValue.textContent = `${e.target.value}%`;
+        });
+
+        const sizeSlider = document.getElementById('globeSize');
+        const sizeValue = document.getElementById('sizeValue');
+
+        sizeSlider.addEventListener('input', (e) => {
+            const scale = e.target.value / 100;
+            globe
+                .width(window.innerWidth * scale)
+                .height(window.innerHeight * scale);
+            sizeValue.textContent = `${e.target.value}%`;
+        });
+
+        document.getElementById('showAtmosphere').addEventListener('change', (e) => {
+            globe.showAtmosphere(e.target.checked);
+        });
+
+        document.getElementById('showClouds').addEventListener('change', (e) => {
+            globe.showClouds(e.target.checked);
+        });
+
+        document.getElementById('showMarkers').addEventListener('change', (e) => {
+            globe.pointsData(e.target.checked ? markers.map(m => ({
+                ...m,
+                color: m.color,
+                size: 1.5
+            })) : []);
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            globe
+                .width(window.innerWidth)
+                .height(window.innerHeight);
+        });
+
+        // Initial view
+        setTimeout(() => {
+            globe.pointOfView({ lat: 20, lng: 0, altitude: 2.5 });
+        }, 1000);
+
+        console.log('🌍 Globe initialized successfully!');
+    </script>
+</body>
+</html>
